@@ -40,3 +40,10 @@ test("pide sesión en las rutas protegidas", async () => {
   assert.equal((await api.pedir("GET", "/v1/favoritos")).estado, 401);
   assert.equal((await api.pedir("GET", "/v1/favoritos", { token: "inventado" })).estado, 403);
 });
+
+test("al ingresar con Google se puede elegir el rol de la cuenta nueva", async () => {
+  const conRol = await api.pedir("POST", "/v1/auth/google", { cuerpo: { idToken: "inventado", rol: "chef" } });
+  assert.equal(conRol.estado, 401); // pasa la validación y falla recién al verificar con Google
+  const rolRaro = await api.pedir("POST", "/v1/auth/google", { cuerpo: { idToken: "inventado", rol: "admin" } });
+  assert.equal(rolRaro.estado, 400);
+});

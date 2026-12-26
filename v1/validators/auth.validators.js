@@ -56,6 +56,12 @@ export const googleLoginSchema = Joi.object({
     "string.empty": "El idToken es obligatorio",
     "any.required": "El idToken es obligatorio",
   }),
+
+  // Solo se usa si la cuenta es nueva.
+  rol: Joi.string().valid("chef", "lector").messages({
+    "string.base": "El rol debe ser un texto",
+    "any.only": "El rol debe ser chef o lector",
+  }),
 })
   .required()
   .unknown(false);
