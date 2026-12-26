@@ -6,6 +6,7 @@ import { crearError } from "../utils/error.utils.js";
 import { obtenerPaginacion } from "../utils/pagination.utils.js";
 import { construirFiltrosRecetas } from "../utils/recetas.utils.js";
 import { uploadBufferToCloudinary } from "../utils/uploadToCloudinary.utils.js";
+import { estaOculta, RECETAS_OCULTAS } from "../utils/recetasOcultas.utils.js";
 
 // Si Cloudinary falla, la receta ya quedó guardada o borrada: solo se registra.
 const borrarImagen = async (publicId) => {
@@ -24,6 +25,7 @@ export const obtenerRecetasService = async (query) => {
   const filtros = {
     ...construirFiltrosRecetas(query),
     estado: "publicada",
+    _id: { $nin: [...RECETAS_OCULTAS] },
   };
 
   const total = await Receta.countDocuments(filtros);
@@ -79,7 +81,7 @@ export const obtenerRecetaPorIdService = async (id, usuarioId = null) => {
     throw crearError("Receta no encontrada", 404);
   }
 
-  if (receta.estado === "publicada") {
+  if (receta.estado === "publicada" && !estaOculta(receta)) {
     return receta;
   }
 
