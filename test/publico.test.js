@@ -41,6 +41,14 @@ test("ninguna lectura muestra correos, ni sin cuenta ni con cuenta", async () =>
   }
 });
 
+test("de quien escribió la receta solo se entrega el nombre, no la foto", async () => {
+  for (const ruta of ["/v1/recetas", `/v1/recetas/${publicada._id}`]) {
+    const { data } = (await api.pedir("GET", ruta)).datos;
+    const { usuarioId } = data.results?.[0] ?? data;
+    assert.deepEqual(Object.keys(usuarioId).sort(), ["_id", "nombre"], ruta);
+  }
+});
+
 test("una receta creada como borrador queda como borrador y solo la ve su autor", async () => {
   assert.equal(borrador.estado, "borrador");
   const ruta = `/v1/recetas/${borrador._id}`;

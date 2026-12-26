@@ -30,7 +30,7 @@ export const obtenerRecetasService = async (query) => {
 
   const recetas = await Receta.find(filtros)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre foto")
+    .populate("usuarioId", "nombre")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -56,7 +56,7 @@ export const obtenerMisRecetasService = async (usuarioId, query) => {
 
   const recetas = await Receta.find(filtros)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre foto")
+    .populate("usuarioId", "nombre")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -73,7 +73,7 @@ export const obtenerMisRecetasService = async (usuarioId, query) => {
 export const obtenerRecetaPorIdService = async (id, usuarioId = null) => {
   const receta = await Receta.findById(id)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre foto");
+    .populate("usuarioId", "nombre");
 
   if (!receta) {
     throw crearError("Receta no encontrada", 404);
