@@ -2,6 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { iniciarApp, recetaDePrueba } from "./ayuda.js";
+import { RECETAS_OCULTAS } from "../v1/utils/recetasOcultas.utils.js";
 
 let api, chef, lector, categoriaId, publicada, borrador;
 before(async () => {
@@ -57,6 +58,25 @@ test("una receta creada como borrador queda como borrador y solo la ve su autor"
   assert.equal((await api.pedir("GET", ruta, { token: chef.token })).estado, 200);
   assert.equal((await api.pedir("GET", `${ruta}/comentarios`)).estado, 403);
   assert.equal((await api.pedir("GET", `${ruta}/comentarios`, { token: chef.token })).estado, 200);
+});
+
+test("una receta de prueba oculta deja de verse, salvo para quien la escribió, y se puede volver a mostrar", async () => {
+  const ruta = `/v1/recetas/${publicada._id}`;
+  const total = async () => (await api.pedir("GET", "/v1/recetas")).datos.data.total;
+  RECETAS_OCULTAS.add(publicada._id);
+  try {
+    assert.equal(await total(), 0);
+    assert.equal((await api.pedir("GET", ruta)).estado, 403);
+    assert.equal((await api.pedir("GET", ruta, { token: lector.token })).estado, 403);
+    assert.equal((await api.pedir("GET", `${ruta}/comentarios`)).estado, 403);
+    assert.equal((await api.pedir("GET", ruta, { token: chef.token })).estado, 200);
+    const mias = await api.pedir("GET", "/v1/recetas/mis-recetas", { token: chef.token });
+    assert.ok(mias.datos.data.results.some(({ _id }) => _id === publicada._id));
+  } finally {
+    RECETAS_OCULTAS.delete(publicada._id);
+  }
+  assert.equal(await total(), 1);
+  assert.equal((await api.pedir("GET", ruta)).estado, 200);
 });
 
 test("sin cuenta no se puede escribir ni entrar a lo personal", async () => {
