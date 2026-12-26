@@ -93,7 +93,7 @@ The API uses a layered structure based on routes, controllers, services, models,
 - Integration with OpenRouter
 - Configurable AI model and endpoint
 - JSON-based recipe output
-- Request timeout and error handling
+- Request timeout, one automatic retry, and a clear message when the AI is unavailable or out of free requests
 
 ### 🖼️ Image Management
 
