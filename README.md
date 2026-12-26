@@ -356,9 +356,13 @@ ENABLE_RATE_LIMIT=false
 
 - `OPENROUTER_URL` defaults to the official OpenRouter chat completions endpoint.
 - `OPENROUTER_MODEL` defaults to `openrouter/free`.
-- Rate limiting is only enabled when `ENABLE_RATE_LIMIT=true`.
+- Rate limiting is enabled by default. Set `ENABLE_RATE_LIMIT=false` to turn it off (for example, in local development).
 
-When enabled, the global limiter allows up to **30 requests per minute per IP**.
+The global limiter allows up to **120 requests per minute per IP**. Authentication endpoints also allow up to **20 failed attempts every 15 minutes per IP**.
+
+### Health check
+
+`GET /v1/salud` is public and checks the database: it returns `200` when MongoDB responds and `503` when it does not.
 
 > The backend `GOOGLE_CLIENT_ID` must correspond to the Google Client ID configured in the frontend.
 
@@ -405,6 +409,7 @@ npm start
 |---|---|
 | `npm run dev` | Start the server using Nodemon |
 | `npm start` | Start the server using Node.js |
+| `npm test` | Run the tests against a temporary in-memory MongoDB |
 
 ---
 
