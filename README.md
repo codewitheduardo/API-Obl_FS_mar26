@@ -92,7 +92,7 @@ The API uses a layered structure based on routes, controllers, services, models,
 ### ✨ AI Recipe Generation
 
 - Generate structured recipe suggestions from a prompt
-- Integration with OpenRouter
+- Integration with Groq and OpenRouter: if one fails, the other answers
 - Configurable AI model and endpoint
 - JSON-based recipe output
 - Request timeout, one automatic retry, and a clear message when the AI is unavailable or out of free requests
@@ -342,6 +342,9 @@ CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 
 THEMEALDB_BASE_URL=https://www.themealdb.com/api/json/v1/1
 
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+
 OPENROUTER_API_KEY=your_openrouter_api_key
 OPENROUTER_URL=https://openrouter.ai/api/v1/chat/completions
 OPENROUTER_MODEL=openrouter/free
@@ -356,6 +359,8 @@ ENABLE_RATE_LIMIT=false
 
 ### Optional variables
 
+- The AI needs at least one key: `GROQ_API_KEY` or `OPENROUTER_API_KEY`. With both, Groq goes first and OpenRouter is the backup.
+- `GROQ_MODEL` defaults to `openai/gpt-oss-120b`, and `GROQ_URL` to the official Groq endpoint.
 - `OPENROUTER_URL` defaults to the official OpenRouter chat completions endpoint.
 - `OPENROUTER_MODEL` defaults to `openrouter/free`.
 - Rate limiting is enabled by default. Set `ENABLE_RATE_LIMIT=false` to turn it off (for example, in local development).
@@ -365,6 +370,8 @@ The global limiter allows up to **120 requests per minute per IP**. Authenticati
 ### Health check
 
 `GET /v1/salud` is public and checks the database: it returns `200` when MongoDB responds and `503` when it does not.
+
+`GET /v1/salud/ia` is public and reports the state of each AI provider (`lista`, `sin clave`, `clave rechazada`, `sin cupo por hoy` or `sin respuesta`) without spending requests or showing keys.
 
 `GET /v1/sitemap.xml` is public and lists the published recipes for search engines. The web app serves it at `/sitemap.xml`.
 

@@ -1,8 +1,7 @@
 import axios from "axios";
 import { crearError } from "../utils/error.utils.js";
 
-const INTENTOS = 2;
-const ESPERA = 25000; // dos intentos entran en los 65 segundos que espera la web
+const ESPERA = 25000; // dos intentos entran en los 60 segundos que tiene la API para responder
 
 const INSTRUCCIONES = `Sos un asistente de cocina. Respondé SIEMPRE en español con un JSON válido y nada más, sin texto extra, sin bloques markdown.
 El JSON debe tener exactamente esta estructura:
@@ -16,7 +15,55 @@ El JSON debe tener exactamente esta estructura:
   "pasos": ["string"]
 }`;
 
-const NO_DISPONIBLE = "La IA no está disponible por ahora. El resto de La Mesada funciona normalmente.";
+const propiedades = {
+  titulo: { type: "string" },
+  descripcion: { type: "string" },
+  tiempoPreparacion: { type: "integer" },
+  porciones: { type: "integer" },
+  dificultad: { type: "string", enum: ["facil", "media", "dificil"] },
+  ingredientes: { type: "array", items: { type: "string" } },
+  pasos: { type: "array", items: { type: "string" } },
+};
+
+// Servicios gratuitos, en orden de preferencia. Se usan los que tengan su clave cargada.
+// Lo que el modelo razona se descuenta de la respuesta: por eso se le pide poco.
+const SERVICIOS = [
+  {
+    nombre: "groq",
+    clave: () => process.env.GROQ_API_KEY,
+    url: () => process.env.GROQ_URL || "https://api.groq.com/openai/v1/chat/completions",
+    rutaEstado: "/models",
+    opciones: () => ({
+      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "receta",
+          strict: true,
+          schema: { type: "object", properties: propiedades, required: Object.keys(propiedades), additionalProperties: false },
+        },
+      },
+      reasoning_effort: "low",
+      include_reasoning: false,
+      max_completion_tokens: 4000,
+    }),
+  },
+  {
+    nombre: "openrouter",
+    clave: () => process.env.OPENROUTER_API_KEY,
+    url: () => process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
+    rutaEstado: "/key",
+    opciones: () => ({
+      model: process.env.OPENROUTER_MODEL || "openrouter/free",
+      response_format: { type: "json_object" },
+      reasoning: { effort: "low", exclude: true },
+      max_tokens: 4000,
+    }),
+  },
+];
+
+const cabeceras = (servicio) => ({ Authorization: `Bearer ${servicio.clave()}` });
+const esClaveRechazada = (estado) => [401, 402, 403].includes(estado);
 
 // Algunos modelos rodean el JSON con texto o marcas. Devuelve la receta sola, o null si no sirve.
 const extraerReceta = (texto) => {
@@ -28,25 +75,18 @@ const extraerReceta = (texto) => {
   }
 };
 
-const consultar = async (prompt) => {
+const consultar = async (servicio, prompt) => {
   const { data } = await axios.post(
-    process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
+    servicio.url(),
     {
-      model: process.env.OPENROUTER_MODEL || "openrouter/free",
+      ...servicio.opciones(),
       messages: [
         { role: "system", content: INSTRUCCIONES },
         { role: "user", content: prompt },
       ],
-      response_format: { type: "json_object" },
-      // Lo que el modelo razona se descuenta de max_tokens: sin límite, puede no quedar lugar para la receta.
-      reasoning: { effort: "low", exclude: true },
       temperature: 0.7,
-      max_tokens: 4000,
     },
-    {
-      headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
-      timeout: ESPERA,
-    },
+    { headers: cabeceras(servicio), timeout: ESPERA },
   );
 
   const eleccion = data?.choices?.[0];
@@ -55,31 +95,51 @@ const consultar = async (prompt) => {
     throw new Error(`${data?.model ?? "modelo desconocido"} no devolvió una receta (fin: ${eleccion?.finish_reason ?? data?.error?.message ?? "sin dato"})`);
   }
 
-  return { texto: JSON.stringify(receta), modelo: data.model, proveedor: "openrouter" };
+  return { texto: JSON.stringify(receta), modelo: data.model, proveedor: servicio.nombre };
 };
 
 export const generarTextoIAService = async (prompt) => {
-  if (!process.env.OPENROUTER_API_KEY) {
-    console.error("[IA] Falta OPENROUTER_API_KEY");
-    throw crearError(NO_DISPONIBLE, 503);
-  }
+  const disponibles = SERVICIOS.filter((servicio) => servicio.clave());
+  if (!disponibles.length) console.error("[IA] No hay ninguna clave cargada");
 
-  let estado;
-  for (let intento = 1; intento <= INTENTOS; intento += 1) {
+  // Con un solo servicio se le pregunta dos veces; con dos, una a cada uno.
+  const turnos = disponibles.length === 1 ? [disponibles[0], disponibles[0]] : disponibles;
+  const estados = [];
+
+  for (const servicio of turnos) {
     try {
-      return await consultar(prompt);
+      return await consultar(servicio, prompt);
     } catch (error) {
-      estado = error.response?.status;
-      console.error(`[IA] Intento ${intento}, estado ${estado ?? "sin respuesta"}:`, error.response?.data?.error?.message ?? error.message);
-      // Clave rechazada o cuenta sin saldo: insistir no cambia nada.
-      if ([401, 402, 403].includes(estado)) throw crearError(NO_DISPONIBLE, 503);
+      const estado = error.response?.status;
+      estados.push(estado);
+      console.error(`[IA] ${servicio.nombre}, estado ${estado ?? "sin respuesta"}:`, error.response?.data?.error?.message ?? error.message);
+      // Insistir con una clave rechazada no cambia nada.
+      if (disponibles.length === 1 && esClaveRechazada(estado)) break;
     }
   }
 
-  throw crearError(
-    estado === 429
-      ? "La IA llegó a su límite de pedidos gratis. Probá de nuevo más tarde."
-      : "La IA no pudo armar la receta esta vez. Probá de nuevo en un rato.",
-    503,
-  );
+  if (estados.includes(429)) throw crearError("La IA llegó a su límite de pedidos gratis. Probá de nuevo más tarde.", 503);
+  if (estados.every(esClaveRechazada)) {
+    throw crearError("La IA no está disponible por ahora. El resto de La Mesada funciona normalmente.", 503);
+  }
+  throw crearError("La IA no pudo armar la receta esta vez. Probá de nuevo en un rato.", 503);
 };
+
+const consultarEstado = async (servicio) => {
+  if (!servicio.clave()) return "sin clave";
+  try {
+    const { data } = await axios.get(servicio.url().replace("/chat/completions", servicio.rutaEstado), {
+      headers: cabeceras(servicio),
+      timeout: 8000,
+    });
+    return data?.data?.free_model_daily_requests?.remaining === 0 ? "sin cupo por hoy" : "lista";
+  } catch (error) {
+    const estado = error.response?.status;
+    if (estado === 429) return "sin cupo por hoy";
+    return esClaveRechazada(estado) ? "clave rechazada" : "sin respuesta";
+  }
+};
+
+// Para saber qué pasa sin gastar pedidos ni mirar los registros. Nunca muestra las claves.
+export const estadoIAService = async () =>
+  Object.fromEntries(await Promise.all(SERVICIOS.map(async (servicio) => [servicio.nombre, await consultarEstado(servicio)])));

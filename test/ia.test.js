@@ -1,4 +1,4 @@
-// Pedir una receta a la IA, con un OpenRouter imitado.
+// Pedir una receta a la IA, con los servicios imitados.
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -7,6 +7,7 @@ import { iniciarApp } from "./ayuda.js";
 const RECETA = { titulo: "Revuelto de papas", descripcion: "Una sartén y listo.", tiempoPreparacion: 25, porciones: 2, dificultad: "facil", ingredientes: ["3 papas", "4 huevos"], pasos: ["Dorá las papas.", "Sumá los huevos."] };
 const conTexto = (content, model = "modelo/uno:free") => ({ estado: 200, cuerpo: { model, choices: [{ message: { content } }] } });
 const conError = (estado, message) => ({ estado, cuerpo: { error: { message } } });
+const NO_DISPONIBLE = "La IA no está disponible por ahora. El resto de La Mesada funciona normalmente.";
 
 let api, token, imitado, respuestas, recibidos;
 before(async () => {
@@ -14,19 +15,23 @@ before(async () => {
     let cuerpo = "";
     req.on("data", (parte) => { cuerpo += parte; });
     req.on("end", () => {
-      recibidos.push(JSON.parse(cuerpo));
-      const { estado, cuerpo: salida } = respuestas.shift();
+      recibidos.push({ ruta: req.url, clave: req.headers.authorization, ...(cuerpo && JSON.parse(cuerpo)) });
+      // Las consultas de estado salen juntas: se contestan por servicio, no por orden de llegada.
+      const { estado, cuerpo: salida } = respuestas.length > 1 && req.method === "GET" ? respuestas[req.url.startsWith("/groq") ? 0 : 1] : respuestas.shift();
       res.writeHead(estado, { "content-type": "application/json" }).end(JSON.stringify(salida));
     });
   });
   await new Promise((r) => imitado.listen(0, "127.0.0.1", r));
-  process.env.OPENROUTER_URL = `http://127.0.0.1:${imitado.address().port}/`;
+  const base = `http://127.0.0.1:${imitado.address().port}`;
+  process.env.GROQ_URL = `${base}/groq/chat/completions`;
+  process.env.OPENROUTER_URL = `${base}/openrouter/chat/completions`;
   process.env.NO_PROXY = "127.0.0.1";
   api = await iniciarApp();
   ({ token } = await api.registrar("lector"));
 });
 beforeEach(() => {
-  process.env.OPENROUTER_API_KEY = "clave-de-prueba";
+  process.env.OPENROUTER_API_KEY = "clave-openrouter";
+  delete process.env.GROQ_API_KEY;
   recibidos = [];
 });
 after(async () => {
@@ -37,17 +42,52 @@ const pedir = (...lista) => {
   respuestas = lista;
   return api.pedir("POST", "/v1/ia/generar", { token, cuerpo: { prompt: "Una receta con papas y huevos para dos personas" } });
 };
+const consultarEstado = (...lista) => {
+  respuestas = lista;
+  return api.pedir("GET", "/v1/salud/ia");
+};
 
-test("devuelve la receta y pide un JSON sin gastar la respuesta en razonar", async () => {
+test("con OpenRouter pide un JSON sin gastar la respuesta en razonar", async () => {
   const r = await pedir(conTexto(JSON.stringify(RECETA)));
   assert.equal(r.estado, 200);
   assert.deepEqual(JSON.parse(r.datos.data.texto), RECETA);
   assert.equal(r.datos.data.modelo, "modelo/uno:free");
+  assert.equal(r.datos.data.proveedor, "openrouter");
   const [enviado] = recibidos;
   assert.deepEqual(enviado.response_format, { type: "json_object" });
   assert.deepEqual(enviado.reasoning, { effort: "low", exclude: true });
   assert.ok(enviado.max_tokens >= 4000);
 });
+
+test("si hay clave de Groq la usa primero y le exige la forma de la receta", async () => {
+  process.env.GROQ_API_KEY = "clave-groq";
+  const r = await pedir(conTexto(JSON.stringify(RECETA), "openai/gpt-oss-120b"));
+  assert.equal(r.datos.data.proveedor, "groq");
+  const [enviado] = recibidos;
+  assert.equal(enviado.ruta, "/groq/chat/completions");
+  assert.equal(enviado.clave, "Bearer clave-groq");
+  assert.equal(enviado.model, "openai/gpt-oss-120b");
+  assert.equal(enviado.reasoning_effort, "low");
+  assert.equal(enviado.include_reasoning, false);
+  assert.equal(enviado.reasoning, undefined);
+  const { strict, schema } = enviado.response_format.json_schema;
+  assert.equal(strict, true);
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.required, Object.keys(RECETA));
+});
+
+for (const [caso, mala] of [
+  ["llegó a su límite", conError(429, "Rate limit reached")],
+  ["rechaza la clave", conError(401, "Invalid API Key")],
+  ["no contesta una receta", conTexto("")],
+]) {
+  test(`si Groq ${caso}, sigue con OpenRouter`, async () => {
+    process.env.GROQ_API_KEY = "clave-groq";
+    const r = await pedir(mala, conTexto(JSON.stringify(RECETA)));
+    assert.equal(r.datos.data.proveedor, "openrouter");
+    assert.deepEqual(recibidos.map(({ clave }) => clave), ["Bearer clave-groq", "Bearer clave-openrouter"]);
+  });
+}
 
 for (const [caso, mala] of [
   ["vacía", conTexto("")],
@@ -69,8 +109,9 @@ test("si falla las dos veces lo dice, sin detalles técnicos", async () => {
   assert.equal(r.datos.error, "La IA no pudo armar la receta esta vez. Probá de nuevo en un rato.");
 });
 
-test("si se llegó al límite gratuito, lo explica", async () => {
-  const r = await pedir(conError(429, "Rate limit exceeded: free-models-per-day"), conError(429, "Rate limit exceeded"));
+test("si se llegó al límite gratuito, lo explica aunque la otra clave no sirva", async () => {
+  process.env.GROQ_API_KEY = "clave-groq";
+  const r = await pedir(conError(429, "Rate limit exceeded"), conError(401, "User not found."));
   assert.equal(r.estado, 503);
   assert.equal(r.datos.error, "La IA llegó a su límite de pedidos gratis. Probá de nuevo más tarde.");
 });
@@ -78,11 +119,27 @@ test("si se llegó al límite gratuito, lo explica", async () => {
 test("si la clave falta o no sirve, no insiste y avisa que no está disponible", async () => {
   const rechazada = await pedir(conError(401, "User not found."));
   assert.equal(rechazada.estado, 503);
-  assert.equal(rechazada.datos.error, "La IA no está disponible por ahora. El resto de La Mesada funciona normalmente.");
+  assert.equal(rechazada.datos.error, NO_DISPONIBLE);
   assert.equal(recibidos.length, 1);
 
   delete process.env.OPENROUTER_API_KEY;
   const sinClave = await pedir();
-  assert.equal(sinClave.datos.error, rechazada.datos.error);
+  assert.equal(sinClave.datos.error, NO_DISPONIBLE);
   assert.equal(recibidos.length, 1);
+});
+
+test("el estado de la IA se consulta sin sesión, sin gastar pedidos ni mostrar claves", async () => {
+  process.env.GROQ_API_KEY = "clave-groq";
+  const r = await consultarEstado(
+    { estado: 200, cuerpo: { data: [{ id: "openai/gpt-oss-120b" }] } },
+    { estado: 200, cuerpo: { data: { label: "sk-or-v1-abc", free_model_daily_requests: { used: 50, limit: 50, remaining: 0 } } } },
+  );
+  assert.equal(r.estado, 200);
+  assert.deepEqual(r.datos, { groq: "lista", openrouter: "sin cupo por hoy" });
+  assert.deepEqual(recibidos.map(({ ruta }) => ruta).sort(), ["/groq/models", "/openrouter/key"]);
+});
+
+test("el estado distingue una clave que falta de una rechazada", async () => {
+  const r = await consultarEstado(conError(401, "User not found."));
+  assert.deepEqual(r.datos, { groq: "sin clave", openrouter: "clave rechazada" });
 });
