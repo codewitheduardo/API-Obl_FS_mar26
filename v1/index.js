@@ -7,21 +7,25 @@ import recetasExternasRouter from "./routes/recetasExternas.routes.js";
 import favoritosRouter from "./routes/favoritos.routes.js";
 import uploadsRouter from "./routes/uploads.routes.js";
 import iaRoutes from "./routes/ia.routes.js";
+import { consultarSalud } from "./controllers/salud.controller.js";
 import { autorizationMiddleware } from "./middlewares/auth.middleware.js";
+import { conexionBaseMiddleware } from "./middlewares/conexionBase.middleware.js";
+import { limiteIngreso } from "./middlewares/limite.middleware.js";
 
 const router = express.Router();
 
 //rutas desprotegidas
-router.use("/auth", authRouter);
+router.get("/salud", consultarSalud);
+router.use("/auth", limiteIngreso, conexionBaseMiddleware, authRouter);
 
 router.use(autorizationMiddleware);
 
 //rutas protegidas
-router.use("/usuarios", usuariosRouter);
-router.use("/categorias", categoriasRouter);
-router.use("/recetas", recetasRouter);
+router.use("/usuarios", conexionBaseMiddleware, usuariosRouter);
+router.use("/categorias", conexionBaseMiddleware, categoriasRouter);
+router.use("/recetas", conexionBaseMiddleware, recetasRouter);
 router.use("/recetas-externas", recetasExternasRouter);
-router.use("/favoritos", favoritosRouter);
+router.use("/favoritos", conexionBaseMiddleware, favoritosRouter);
 router.use("/uploads", uploadsRouter);
 router.use("/ia", iaRoutes);
 
