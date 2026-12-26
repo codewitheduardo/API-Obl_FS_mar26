@@ -1,4 +1,5 @@
 import express from "express";
+import { autorizationMiddleware } from "../middlewares/auth.middleware.js";
 import { roleMiddleware } from "../middlewares/role.middleware.js";
 import { validateBodyMiddleware } from "../middlewares/validateBody.middleware.js";
 import { validateObjectIdMiddleware } from "../middlewares/validateObjectId.middleware.js";
@@ -16,14 +17,14 @@ import {
 
 const router = express.Router({ mergeParams: true });
 
-// accesible para cualquier usuario autenticado
+// lectura pública
 router.get("/", obtenerCategorias);
 
 router.get("/:id", validateObjectIdMiddleware("id"), obtenerCategoriaPorId);
 
 
 // protegidas para chefs
-router.use(roleMiddleware("chef"));
+router.use(autorizationMiddleware, roleMiddleware("chef"));
 
 router.post("/", validateBodyMiddleware(categoriaSchema), crearCategoria);
 

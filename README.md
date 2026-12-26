@@ -246,9 +246,9 @@ Authorization: Bearer <JWT_TOKEN>
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/v1/recetas` | Authenticated | Retrieve recipes |
+| `GET` | `/v1/recetas` | Public | Retrieve recipes |
 | `GET` | `/v1/recetas/mis-recetas` | Authenticated | Retrieve the current user's recipes |
-| `GET` | `/v1/recetas/:id` | Authenticated | Retrieve one recipe |
+| `GET` | `/v1/recetas/:id` | Public | Retrieve one recipe |
 | `POST` | `/v1/recetas` | Chef | Create a recipe |
 | `PUT` | `/v1/recetas/:id` | Chef | Update a recipe |
 | `DELETE` | `/v1/recetas/:id` | Chef | Delete a recipe |
@@ -259,7 +259,7 @@ Recipe creation and update support `multipart/form-data` with an optional `image
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/v1/recetas/:recetaId/comentarios` | Authenticated | Retrieve recipe comments |
+| `GET` | `/v1/recetas/:recetaId/comentarios` | Public | Retrieve recipe comments |
 | `POST` | `/v1/recetas/:recetaId/comentarios` | Authenticated | Create a comment |
 | `PUT` | `/v1/recetas/:recetaId/comentarios/mio` | Authenticated | Edit the current user's comment |
 | `DELETE` | `/v1/recetas/:recetaId/comentarios/:id` | Authenticated | Delete a comment |
@@ -268,8 +268,8 @@ Recipe creation and update support `multipart/form-data` with an optional `image
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/v1/categorias` | Authenticated | Retrieve categories |
-| `GET` | `/v1/categorias/:id` | Authenticated | Retrieve one category |
+| `GET` | `/v1/categorias` | Public | Retrieve categories |
+| `GET` | `/v1/categorias/:id` | Public | Retrieve one category |
 | `POST` | `/v1/categorias` | Chef | Create a category |
 | `PUT` | `/v1/categorias/:id` | Chef | Update a category |
 | `DELETE` | `/v1/categorias/:id` | Chef | Delete a category |

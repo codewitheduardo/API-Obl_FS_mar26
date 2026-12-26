@@ -34,7 +34,11 @@ export const editarMiComentario = async (req, res, next) => {
 export const obtenerComentariosPorReceta = async (req, res, next) => {
   const { recetaId } = req.params;
 
-  const data = await obtenerComentariosPorRecetaService(recetaId, req.query);
+  const data = await obtenerComentariosPorRecetaService(
+    recetaId,
+    req.query,
+    req.user?.id,
+  );
 
   return res.status(200).json({
     message: "Comentarios obtenidos correctamente",

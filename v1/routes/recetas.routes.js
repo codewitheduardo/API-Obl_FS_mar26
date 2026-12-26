@@ -1,4 +1,8 @@
 import express from "express";
+import {
+  autorizationMiddleware,
+  identificarMiddleware,
+} from "../middlewares/auth.middleware.js";
 import { roleMiddleware } from "../middlewares/role.middleware.js";
 import { validateBodyMiddleware } from "../middlewares/validateBody.middleware.js";
 import { validateObjectIdMiddleware } from "../middlewares/validateObjectId.middleware.js";
@@ -19,9 +23,11 @@ import comentariosRouter from "./comentarios.routes.js";
 
 const router = express.Router({ mergeParams: true });
 
-// accesible para cualquier usuario autenticado
+// lectura pública
 router.get("/", obtenerRecetas);
-router.get("/mis-recetas", obtenerMisRecetas);
+
+// solo con sesión
+router.get("/mis-recetas", autorizationMiddleware, obtenerMisRecetas);
 
 router.use(
   "/:recetaId/comentarios",
@@ -29,10 +35,11 @@ router.use(
   comentariosRouter
 );
 
-router.get("/:id", validateObjectIdMiddleware("id"), obtenerRecetaPorId);
+// lectura pública; el autor además ve sus borradores
+router.get("/:id", validateObjectIdMiddleware("id"), identificarMiddleware, obtenerRecetaPorId);
 
 // protegidas para chefs
-router.use(roleMiddleware("chef"));
+router.use(autorizationMiddleware, roleMiddleware("chef"));
 
 router.post(
   "/",

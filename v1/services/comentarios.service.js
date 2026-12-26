@@ -1,5 +1,6 @@
 import Comentario from "../models/comentario.model.js";
 import Receta from "../models/receta.model.js";
+import { obtenerRecetaPorIdService } from "./recetas.service.js";
 import { crearError } from "../utils/error.utils.js";
 import { obtenerPaginacion } from "../utils/pagination.utils.js";
 
@@ -58,12 +59,9 @@ export const editarMiComentarioService = async (usuarioId, recetaId, data) => {
   return comentario.populate("usuario", "nombre foto");
 };
 
-export const obtenerComentariosPorRecetaService = async (recetaId, query) => {
-  const receta = await Receta.findById(recetaId);
-
-  if (!receta) {
-    throw crearError("Receta no encontrada", 404);
-  }
+export const obtenerComentariosPorRecetaService = async (recetaId, query, usuarioId) => {
+  // Falla si la receta no existe o es un borrador ajeno.
+  await obtenerRecetaPorIdService(recetaId, usuarioId);
 
   const { page, limit, skip } = obtenerPaginacion(query);
 

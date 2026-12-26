@@ -37,6 +37,6 @@ test("rechaza igual una contraseña incorrecta y un correo que no existe", async
 });
 
 test("pide sesión en las rutas protegidas", async () => {
-  assert.equal((await api.pedir("GET", "/v1/recetas")).estado, 401);
-  assert.equal((await api.pedir("GET", "/v1/recetas", { token: "inventado" })).estado, 403);
+  assert.equal((await api.pedir("GET", "/v1/favoritos")).estado, 401);
+  assert.equal((await api.pedir("GET", "/v1/favoritos", { token: "inventado" })).estado, 403);
 });

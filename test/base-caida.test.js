@@ -42,7 +42,7 @@ test("salud informa 503 cuando no hay base", async () => {
 });
 
 test("un pedido sin sesión sigue dando 401 aunque no haya base", async () => {
-  assert.equal((await api.pedir("GET", "/v1/recetas")).estado, 401);
+  assert.equal((await api.pedir("GET", "/v1/favoritos")).estado, 401);
 });
 
 test("se recupera sola cuando la base vuelve, y avisa si se corta después", async () => {

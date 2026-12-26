@@ -18,12 +18,14 @@ const router = express.Router();
 router.get("/salud", consultarSalud);
 router.use("/auth", limiteIngreso, conexionBaseMiddleware, authRouter);
 
+// lectura pública: cada una de estas rutas pide sesión para escribir
+router.use("/categorias", conexionBaseMiddleware, categoriasRouter);
+router.use("/recetas", conexionBaseMiddleware, recetasRouter);
+
 router.use(autorizationMiddleware);
 
 //rutas protegidas
 router.use("/usuarios", conexionBaseMiddleware, usuariosRouter);
-router.use("/categorias", conexionBaseMiddleware, categoriasRouter);
-router.use("/recetas", conexionBaseMiddleware, recetasRouter);
 router.use("/recetas-externas", recetasExternasRouter);
 router.use("/favoritos", conexionBaseMiddleware, favoritosRouter);
 router.use("/uploads", uploadsRouter);
