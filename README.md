@@ -1,14 +1,16 @@
-# 🍳 CookBook – REST API
+# 🍳 La Mesada – REST API
+
+> Formerly known as Cook Book.
 
 A RESTful backend developed with **Node.js**, **Express**, and **MongoDB** for managing recipes, categories, users, comments, external favorites, image uploads, and AI-generated recipe ideas.
 
-This API was developed as part of an academic **Full Stack project** and provides the backend services consumed by the CookBook React Single Page Application.
+This API was developed as part of an academic **Full Stack project** and provides the backend services consumed by the La Mesada React Single Page Application.
 
 ---
 
 ## 📌 Description
 
-CookBook API provides authentication, authorization, data persistence, file management, external service integrations, and business rules for a digital recipe platform.
+La Mesada API provides authentication, authorization, data persistence, file management, external service integrations, and business rules for a digital recipe platform.
 
 The system supports two user roles:
 

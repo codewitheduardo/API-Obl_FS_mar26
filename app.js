@@ -19,7 +19,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/", (req, res) => {
-  res.send("Bienvenido a la API de Cook Book");
+  res.send("Bienvenido a la API de La Mesada");
 });
 
 app.use("/v1", v1Router);
