@@ -40,6 +40,10 @@ const recetaSchema = new Schema(
       type: String,
       default: "",
     },
+    imagenPublicId: {
+      type: String,
+      default: "",
+    },
     estado: {
       type: String,
       enum: ["borrador", "publicada"],

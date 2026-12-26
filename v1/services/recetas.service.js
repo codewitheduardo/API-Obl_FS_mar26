@@ -7,6 +7,17 @@ import { obtenerPaginacion } from "../utils/pagination.utils.js";
 import { construirFiltrosRecetas } from "../utils/recetas.utils.js";
 import { uploadBufferToCloudinary } from "../utils/uploadToCloudinary.utils.js";
 
+// Si Cloudinary falla, la receta ya quedó guardada o borrada: solo se registra.
+const borrarImagen = async (publicId) => {
+  if (!publicId) return;
+
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch (error) {
+    console.error("[CLOUDINARY] No se pudo borrar la imagen:", publicId, error?.message);
+  }
+};
+
 export const obtenerRecetasService = async (query) => {
   const { page, limit, skip } = obtenerPaginacion(query);
 
@@ -19,7 +30,7 @@ export const obtenerRecetasService = async (query) => {
 
   const recetas = await Receta.find(filtros)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre email foto")
+    .populate("usuarioId", "nombre foto")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -45,7 +56,7 @@ export const obtenerMisRecetasService = async (usuarioId, query) => {
 
   const recetas = await Receta.find(filtros)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre email foto")
+    .populate("usuarioId", "nombre foto")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -62,7 +73,7 @@ export const obtenerMisRecetasService = async (usuarioId, query) => {
 export const obtenerRecetaPorIdService = async (id, usuarioId = null) => {
   const receta = await Receta.findById(id)
     .populate("categoriaId", "nombre")
-    .populate("usuarioId", "nombre email foto");
+    .populate("usuarioId", "nombre foto");
 
   if (!receta) {
     throw crearError("Receta no encontrada", 404);
@@ -134,7 +145,7 @@ export const crearRecetaService = async (data, usuarioId, file) => {
     porciones: data.porciones,
     dificultad: data.dificultad,
     categoriaId: data.categoriaId,
-    estado: "publicada",
+    estado: data.estado,
     imagenUrl,
     imagenPublicId,
     usuarioId,
@@ -178,9 +189,7 @@ export const editarRecetaService = async (id, data, usuarioId, file) => {
 
   await receta.save();
 
-  if (file && publicIdAnterior) {
-    await cloudinary.uploader.destroy(publicIdAnterior);
-  }
+  if (file) await borrarImagen(publicIdAnterior);
 
   return receta;
 };
@@ -192,11 +201,8 @@ export const eliminarRecetaService = async (id, usuarioId) => {
     throw crearError("Receta no encontrada", 404);
   }
 
-  if (receta.imagenPublicId) {
-    await cloudinary.uploader.destroy(receta.imagenPublicId);
-  }
-
   await receta.deleteOne();
+  await borrarImagen(receta.imagenPublicId);
 
   return {
     message: "Receta eliminada correctamente",
