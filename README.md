@@ -347,7 +347,6 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 OPENROUTER_API_KEY=your_openrouter_api_key
 OPENROUTER_URL=https://openrouter.ai/api/v1/chat/completions
-OPENROUTER_MODEL=openrouter/free
 
 ENABLE_RATE_LIMIT=false
 ```
@@ -362,7 +361,7 @@ ENABLE_RATE_LIMIT=false
 - The AI needs at least one key: `GROQ_API_KEY` or `OPENROUTER_API_KEY`. With both, Groq goes first and OpenRouter is the backup.
 - `GROQ_MODEL` defaults to `openai/gpt-oss-120b`, and `GROQ_URL` to the official Groq endpoint.
 - `OPENROUTER_URL` defaults to the official OpenRouter chat completions endpoint.
-- `OPENROUTER_MODEL` defaults to `openrouter/free`.
+- OpenRouter tries a short list of free models that can answer in JSON, and `openrouter/free` (a random free model) last. Set `OPENROUTER_MODEL` to try another model first.
 - Rate limiting is enabled by default. Set `ENABLE_RATE_LIMIT=false` to turn it off (for example, in local development).
 
 The global limiter allows up to **120 requests per minute per IP**. Authentication endpoints also allow up to **20 failed attempts every 15 minutes per IP**.

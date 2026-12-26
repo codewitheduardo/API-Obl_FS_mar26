@@ -32,6 +32,7 @@ before(async () => {
 beforeEach(() => {
   process.env.OPENROUTER_API_KEY = "clave-openrouter";
   delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_MODEL;
   recibidos = [];
 });
 after(async () => {
@@ -103,8 +104,31 @@ for (const [caso, mala] of [
   });
 }
 
-test("si falla las dos veces lo dice, sin detalles técnicos", async () => {
-  const r = await pedir(conTexto(""), conError(502, "Provider returned error"));
+test("elige modelos conocidos, cambia el orden al reintentar y deja el azar para el final", async () => {
+  await pedir(conTexto(""), conTexto(""), conTexto(JSON.stringify(RECETA)));
+  const [primero, segundo, ultimo] = recibidos;
+  assert.equal(primero.models.length, 3);
+  assert.ok(primero.models.every((modelo) => modelo.endsWith(":free")), "ninguno se cobra");
+  assert.notEqual(segundo.models[0], primero.models[0]);
+  assert.deepEqual([...segundo.models].sort(), [...primero.models].sort());
+  assert.equal(primero.model, primero.models[0]);
+  assert.equal(segundo.model, segundo.models[0]);
+  assert.equal(ultimo.model, "openrouter/free");
+  assert.equal(ultimo.models, undefined);
+});
+
+test("OPENROUTER_MODEL se prueba primero, salvo que sea la elección al azar", async () => {
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+  await pedir(conTexto(JSON.stringify(RECETA)));
+  assert.ok(recibidos[0].models);
+
+  process.env.OPENROUTER_MODEL = "otro/modelo:free";
+  await pedir(conTexto(JSON.stringify(RECETA)));
+  assert.equal(recibidos[1].model, "otro/modelo:free");
+});
+
+test("si fallan todos los intentos lo dice, sin detalles técnicos", async () => {
+  const r = await pedir(conTexto(""), conError(502, "Provider returned error"), conTexto(""));
   assert.equal(r.estado, 503);
   assert.equal(r.datos.error, "La IA no pudo armar la receta esta vez. Probá de nuevo en un rato.");
 });

@@ -1,7 +1,14 @@
 import axios from "axios";
 import { crearError } from "../utils/error.utils.js";
 
-const ESPERA = 25000; // dos intentos entran en los 60 segundos que tiene la API para responder
+// La API tiene 60 segundos para responder: los intentos se reparten ese tiempo.
+const ESPERA_TOTAL = 55000;
+const ESPERA_POR_INTENTO = 25000;
+const ESPERA_MINIMA = 5000;
+
+// Gratuitos, capaces de responder en JSON y estables. Si uno da error, OpenRouter sigue con el próximo.
+const MODELOS_OPENROUTER = ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free", "particle-ai/particle-1:free"];
+const AL_AZAR = "openrouter/free"; // también elige modelos que no sirven para recetas: queda para el final
 
 const INSTRUCCIONES = `Sos un asistente de cocina. Respondé SIEMPRE en español con un JSON válido y nada más, sin texto extra, sin bloques markdown.
 El JSON debe tener exactamente esta estructura:
@@ -33,8 +40,8 @@ const SERVICIOS = [
     clave: () => process.env.GROQ_API_KEY,
     url: () => process.env.GROQ_URL || "https://api.groq.com/openai/v1/chat/completions",
     rutaEstado: "/models",
-    opciones: () => ({
-      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+    modelos: () => [{ model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" }],
+    opciones: {
       response_format: {
         type: "json_schema",
         json_schema: {
@@ -46,19 +53,28 @@ const SERVICIOS = [
       reasoning_effort: "low",
       include_reasoning: false,
       max_completion_tokens: 4000,
-    }),
+    },
   },
   {
     nombre: "openrouter",
     clave: () => process.env.OPENROUTER_API_KEY,
     url: () => process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
     rutaEstado: "/key",
-    opciones: () => ({
-      model: process.env.OPENROUTER_MODEL || "openrouter/free",
+    modelos: () => {
+      const [primero, ...resto] = MODELOS_OPENROUTER;
+      const elegido = process.env.OPENROUTER_MODEL;
+      return [
+        ...(elegido && elegido !== AL_AZAR ? [{ model: elegido }] : []),
+        { model: primero, models: MODELOS_OPENROUTER },
+        { model: resto[0], models: [...resto, primero] },
+        { model: AL_AZAR },
+      ];
+    },
+    opciones: {
       response_format: { type: "json_object" },
       reasoning: { effort: "low", exclude: true },
       max_tokens: 4000,
-    }),
+    },
   },
 ];
 
@@ -75,18 +91,19 @@ const extraerReceta = (texto) => {
   }
 };
 
-const consultar = async (servicio, prompt) => {
+const consultar = async ({ servicio, modelo }, prompt, espera) => {
   const { data } = await axios.post(
     servicio.url(),
     {
-      ...servicio.opciones(),
+      ...modelo,
+      ...servicio.opciones,
       messages: [
         { role: "system", content: INSTRUCCIONES },
         { role: "user", content: prompt },
       ],
       temperature: 0.7,
     },
-    { headers: cabeceras(servicio), timeout: ESPERA },
+    { headers: cabeceras(servicio), timeout: espera },
   );
 
   const eleccion = data?.choices?.[0];
@@ -99,22 +116,27 @@ const consultar = async (servicio, prompt) => {
 };
 
 export const generarTextoIAService = async (prompt) => {
-  const disponibles = SERVICIOS.filter((servicio) => servicio.clave());
-  if (!disponibles.length) console.error("[IA] No hay ninguna clave cargada");
+  const intentos = SERVICIOS.filter((servicio) => servicio.clave())
+    .flatMap((servicio) => servicio.modelos().map((modelo) => ({ servicio, modelo })));
+  if (!intentos.length) console.error("[IA] No hay ninguna clave cargada");
 
-  // Con un solo servicio se le pregunta dos veces; con dos, una a cada uno.
-  const turnos = disponibles.length === 1 ? [disponibles[0], disponibles[0]] : disponibles;
+  const limite = Date.now() + ESPERA_TOTAL;
+  const rechazados = new Set();
   const estados = [];
 
-  for (const servicio of turnos) {
+  for (const intento of intentos) {
+    const { nombre } = intento.servicio;
+    const queda = limite - Date.now();
+    if (queda < ESPERA_MINIMA) break;
+    if (rechazados.has(nombre)) continue; // insistir con una clave rechazada no cambia nada
+
     try {
-      return await consultar(servicio, prompt);
+      return await consultar(intento, prompt, Math.min(queda, ESPERA_POR_INTENTO));
     } catch (error) {
       const estado = error.response?.status;
       estados.push(estado);
-      console.error(`[IA] ${servicio.nombre}, estado ${estado ?? "sin respuesta"}:`, error.response?.data?.error?.message ?? error.message);
-      // Insistir con una clave rechazada no cambia nada.
-      if (disponibles.length === 1 && esClaveRechazada(estado)) break;
+      if (esClaveRechazada(estado)) rechazados.add(nombre);
+      console.error(`[IA] ${nombre}, estado ${estado ?? "sin respuesta"}:`, error.response?.data?.error?.message ?? error.message);
     }
   }
 
