@@ -8,6 +8,7 @@ import favoritosRouter from "./routes/favoritos.routes.js";
 import uploadsRouter from "./routes/uploads.routes.js";
 import iaRoutes from "./routes/ia.routes.js";
 import { consultarSalud } from "./controllers/salud.controller.js";
+import { obtenerSitemap } from "./controllers/sitemap.controller.js";
 import { autorizationMiddleware } from "./middlewares/auth.middleware.js";
 import { conexionBaseMiddleware } from "./middlewares/conexionBase.middleware.js";
 import { limiteIngreso } from "./middlewares/limite.middleware.js";
@@ -16,6 +17,7 @@ const router = express.Router();
 
 //rutas desprotegidas
 router.get("/salud", consultarSalud);
+router.get("/sitemap.xml", conexionBaseMiddleware, obtenerSitemap);
 router.use("/auth", limiteIngreso, conexionBaseMiddleware, authRouter);
 
 // lectura pública: cada una de estas rutas pide sesión para escribir

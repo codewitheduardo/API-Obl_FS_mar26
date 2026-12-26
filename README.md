@@ -366,6 +366,8 @@ The global limiter allows up to **120 requests per minute per IP**. Authenticati
 
 `GET /v1/salud` is public and checks the database: it returns `200` when MongoDB responds and `503` when it does not.
 
+`GET /v1/sitemap.xml` is public and lists the published recipes for search engines. The web app serves it at `/sitemap.xml`.
+
 > The backend `GOOGLE_CLIENT_ID` must correspond to the Google Client ID configured in the frontend.
 
 ---

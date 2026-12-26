@@ -19,13 +19,17 @@ const borrarImagen = async (publicId) => {
   }
 };
 
+const filtroVisibles = () => ({ estado: "publicada", _id: { $nin: [...RECETAS_OCULTAS] } });
+
+export const obtenerRecetasDelMapaService = () =>
+  Receta.find(filtroVisibles()).select("updatedAt").sort({ createdAt: -1 }).limit(5000).lean();
+
 export const obtenerRecetasService = async (query) => {
   const { page, limit, skip } = obtenerPaginacion(query);
 
   const filtros = {
     ...construirFiltrosRecetas(query),
-    estado: "publicada",
-    _id: { $nin: [...RECETAS_OCULTAS] },
+    ...filtroVisibles(),
   };
 
   const total = await Receta.countDocuments(filtros);
