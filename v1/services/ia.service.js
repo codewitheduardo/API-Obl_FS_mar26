@@ -3,14 +3,22 @@ import { crearError } from "../utils/error.utils.js";
 
 // La API tiene 60 segundos para responder: los intentos se reparten ese tiempo.
 const ESPERA_TOTAL = 55000;
-const ESPERA_POR_INTENTO = 25000;
+const ESPERA_POR_INTENTO = 18000;
 const ESPERA_MINIMA = 5000;
 
-// Gratuitos, capaces de responder en JSON y estables. Si uno da error, OpenRouter sigue con el próximo.
-const MODELOS_OPENROUTER = ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free", "particle-ai/particle-1:free"];
-const AL_AZAR = "openrouter/free"; // también elige modelos que no sirven para recetas: queda para el final
+// Gratuitos y medidos con pedidos reales: contestan en pocos segundos si no razonan.
+// Si uno está saturado, OpenRouter sigue con el próximo.
+// No sumar modelos que exijan razonar: contestan 400 y cortan la cadena.
+const MODELOS_OPENROUTER = [
+  "nvidia/nemotron-3.5-super-vl:free",
+  "particle-ai/particle-1:free", // escribe bien, pero suele estar saturado
+  "nvidia/nemotron-3.5-lightning:free", // casi siempre libre, pero erra más las cantidades
+];
+const AL_AZAR = "openrouter/free"; // puede tocar un modelo lento o que no sirva para recetas: queda para el final
 
 const INSTRUCCIONES = `Sos un asistente de cocina. Respondé SIEMPRE en español con un JSON válido y nada más, sin texto extra, sin bloques markdown.
+Escribí en español rioplatense, con voseo en todos los pasos (cortá, agregá, serví).
+Cada ingrediente lleva su cantidad para las porciones pedidas. Los pasos dicen el tiempo de cocción y cómo darse cuenta de que está listo.
 El JSON debe tener exactamente esta estructura:
 {
   "titulo": "string",
@@ -33,7 +41,7 @@ const propiedades = {
 };
 
 // Servicios gratuitos, en orden de preferencia. Se usan los que tengan su clave cargada.
-// Lo que el modelo razona se descuenta de la respuesta: por eso se le pide poco.
+// Razonar demora y se descuenta de la respuesta: por eso se apaga o se pide poco.
 const SERVICIOS = [
   {
     nombre: "groq",
@@ -67,12 +75,12 @@ const SERVICIOS = [
         ...(elegido && elegido !== AL_AZAR ? [{ model: elegido }] : []),
         { model: primero, models: MODELOS_OPENROUTER },
         { model: resto[0], models: [...resto, primero] },
-        { model: AL_AZAR },
+        { model: AL_AZAR, reasoning: { effort: "low", exclude: true } },
       ];
     },
     opciones: {
       response_format: { type: "json_object" },
-      reasoning: { effort: "low", exclude: true },
+      reasoning: { enabled: false },
       max_tokens: 4000,
     },
   },
@@ -80,6 +88,7 @@ const SERVICIOS = [
 
 const cabeceras = (servicio) => ({ Authorization: `Bearer ${servicio.clave()}` });
 const esClaveRechazada = (estado) => [401, 402, 403].includes(estado);
+const esCupoDiario = (estado, detalle) => estado === 429 && /per[- ]day|daily/i.test(detalle);
 
 // Algunos modelos rodean el JSON con texto o marcas. Devuelve la receta sola, o null si no sirve.
 const extraerReceta = (texto) => {
@@ -95,8 +104,8 @@ const consultar = async ({ servicio, modelo }, prompt, espera) => {
   const { data } = await axios.post(
     servicio.url(),
     {
-      ...modelo,
       ...servicio.opciones,
+      ...modelo,
       messages: [
         { role: "system", content: INSTRUCCIONES },
         { role: "user", content: prompt },
@@ -121,26 +130,31 @@ export const generarTextoIAService = async (prompt) => {
   if (!intentos.length) console.error("[IA] No hay ninguna clave cargada");
 
   const limite = Date.now() + ESPERA_TOTAL;
-  const rechazados = new Set();
+  const agotados = new Set(); // servicios con los que insistir no cambia nada
   const estados = [];
+  let sinCupo = false;
 
   for (const intento of intentos) {
     const { nombre } = intento.servicio;
     const queda = limite - Date.now();
     if (queda < ESPERA_MINIMA) break;
-    if (rechazados.has(nombre)) continue; // insistir con una clave rechazada no cambia nada
+    if (agotados.has(nombre)) continue;
 
     try {
       return await consultar(intento, prompt, Math.min(queda, ESPERA_POR_INTENTO));
     } catch (error) {
       const estado = error.response?.status;
+      const detalle = error.response?.data?.error?.message ?? error.message;
+      const esElCupo = esCupoDiario(estado, detalle);
       estados.push(estado);
-      if (esClaveRechazada(estado)) rechazados.add(nombre);
-      console.error(`[IA] ${nombre}, estado ${estado ?? "sin respuesta"}:`, error.response?.data?.error?.message ?? error.message);
+      sinCupo ||= esElCupo;
+      if (esElCupo || esClaveRechazada(estado)) agotados.add(nombre);
+      console.error(`[IA] ${nombre}, estado ${estado ?? "sin respuesta"}:`, detalle);
     }
   }
 
-  if (estados.includes(429)) throw crearError("La IA llegó a su límite de pedidos gratis. Probá de nuevo más tarde.", 503);
+  if (sinCupo) throw crearError("La IA llegó a su límite de pedidos gratis por hoy. Probá de nuevo mañana.", 503);
+  if (estados.includes(429)) throw crearError("La IA tiene muchos pedidos en este momento. Probá de nuevo en un minuto.", 503);
   if (estados.every(esClaveRechazada)) {
     throw crearError("La IA no está disponible por ahora. El resto de La Mesada funciona normalmente.", 503);
   }

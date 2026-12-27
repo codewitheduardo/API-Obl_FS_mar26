@@ -48,7 +48,7 @@ const consultarEstado = (...lista) => {
   return api.pedir("GET", "/v1/salud/ia");
 };
 
-test("con OpenRouter pide un JSON sin gastar la respuesta en razonar", async () => {
+test("con OpenRouter pide un JSON y que no razone, para que conteste rápido", async () => {
   const r = await pedir(conTexto(JSON.stringify(RECETA)));
   assert.equal(r.estado, 200);
   assert.deepEqual(JSON.parse(r.datos.data.texto), RECETA);
@@ -56,7 +56,7 @@ test("con OpenRouter pide un JSON sin gastar la respuesta en razonar", async () 
   assert.equal(r.datos.data.proveedor, "openrouter");
   const [enviado] = recibidos;
   assert.deepEqual(enviado.response_format, { type: "json_object" });
-  assert.deepEqual(enviado.reasoning, { effort: "low", exclude: true });
+  assert.deepEqual(enviado.reasoning, { enabled: false });
   assert.ok(enviado.max_tokens >= 4000);
 });
 
@@ -115,6 +115,7 @@ test("elige modelos conocidos, cambia el orden al reintentar y deja el azar para
   assert.equal(segundo.model, segundo.models[0]);
   assert.equal(ultimo.model, "openrouter/free");
   assert.equal(ultimo.models, undefined);
+  assert.deepEqual(ultimo.reasoning, { effort: "low", exclude: true }, "al azar puede tocar un modelo que solo sabe razonar");
 });
 
 test("OPENROUTER_MODEL se prueba primero, salvo que sea la elección al azar", async () => {
@@ -133,11 +134,18 @@ test("si fallan todos los intentos lo dice, sin detalles técnicos", async () =>
   assert.equal(r.datos.error, "La IA no pudo armar la receta esta vez. Probá de nuevo en un rato.");
 });
 
-test("si se llegó al límite gratuito, lo explica aunque la otra clave no sirva", async () => {
+test("si los modelos están saturados pide esperar un minuto, aunque la otra clave no sirva", async () => {
   process.env.GROQ_API_KEY = "clave-groq";
-  const r = await pedir(conError(429, "Rate limit exceeded"), conError(401, "User not found."));
+  const r = await pedir(conError(429, "Provider returned error"), conError(401, "User not found."));
   assert.equal(r.estado, 503);
-  assert.equal(r.datos.error, "La IA llegó a su límite de pedidos gratis. Probá de nuevo más tarde.");
+  assert.equal(r.datos.error, "La IA tiene muchos pedidos en este momento. Probá de nuevo en un minuto.");
+});
+
+test("si se terminó el cupo del día lo dice y no insiste", async () => {
+  const r = await pedir(conError(429, "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"));
+  assert.equal(r.estado, 503);
+  assert.equal(r.datos.error, "La IA llegó a su límite de pedidos gratis por hoy. Probá de nuevo mañana.");
+  assert.equal(recibidos.length, 1);
 });
 
 test("si la clave falta o no sirve, no insiste y avisa que no está disponible", async () => {
